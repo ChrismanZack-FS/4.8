@@ -1,7 +1,9 @@
 import React from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { designTokens } from "../../design-tokens";
 import { useResponsive } from "../../hooks/useResponsive";
+import { useTheme } from "../../hooks/useTheme";
 interface ResponsiveLayoutProps {
 	children: React.ReactNode;
 	maxWidth?: "sm" | "md" | "lg" | "xl" | "full";
@@ -18,16 +20,98 @@ export const ResponsiveLayout: React.FC<ResponsiveLayoutProps> = ({
 	sidebarContent,
 	headerContent,
 }) => {
-	const { breakpoint, isDesktop, isTablet, responsive } = useResponsive();
-	const getLayoutStyle = () => {
-		if (isDesktop && sidebarContent) {
-			return styles.desktopSidebarLayout;
-		} else if (isTablet) {
-			return styles.tabletLayout;
-		} else {
-			return styles.mobileLayout;
+	const { breakpoint } = useResponsive();
+	const insets = useSafeAreaInsets();
+	const { theme } = useTheme();
+
+	// Responsive layout decisions based on breakpoint
+	const getLayoutType = () => {
+		switch (breakpoint.name) {
+			case "xs":
+			case "sm":
+				return "mobile";
+			case "md":
+				return "tablet";
+			case "lg":
+			case "xl":
+			case "2xl":
+			default:
+				return "desktop";
 		}
 	};
+
+	const layoutType = getLayoutType();
+
+	// Dynamic styling based on breakpoint
+	const getContainerStyle = () => {
+		const baseStyle = {
+			flex: 1,
+			backgroundColor: theme.colors.background.primary,
+		};
+
+		switch (layoutType) {
+			case "mobile":
+				return {
+					...baseStyle,
+					paddingHorizontal:
+						breakpoint.name === "xs"
+							? designTokens.spacing.xs
+							: designTokens.spacing.sm,
+				};
+			case "tablet":
+				return {
+					...baseStyle,
+					paddingHorizontal: designTokens.spacing.md,
+				};
+			case "desktop":
+				return sidebarContent
+					? {
+							...baseStyle,
+							flexDirection: "row" as const,
+						}
+					: baseStyle;
+		}
+	};
+
+	const getHeaderStyle = () => {
+		const baseStyle = {
+			backgroundColor: designTokens.colors.neutral[100],
+			borderBottomWidth: 1,
+			borderBottomColor: designTokens.colors.neutral[300],
+		};
+
+		switch (layoutType) {
+			case "mobile":
+				return {
+					...baseStyle,
+					paddingTop:
+						insets.top +
+						(breakpoint.name === "xs"
+							? designTokens.spacing.xs
+							: designTokens.spacing.sm),
+					paddingVertical: designTokens.spacing.sm,
+					paddingHorizontal: designTokens.spacing.md,
+				};
+			case "tablet":
+				return {
+					...baseStyle,
+					paddingVertical: designTokens.spacing.md,
+					paddingHorizontal: designTokens.spacing.lg,
+				};
+			case "desktop":
+				return {
+					...baseStyle,
+					paddingVertical: designTokens.spacing.md,
+					paddingHorizontal:
+						breakpoint.name === "2xl"
+							? designTokens.spacing["2xl"]
+							: breakpoint.name === "xl"
+								? designTokens.spacing.xl
+								: designTokens.spacing.lg,
+				};
+		}
+	};
+
 	const getContentWidth = (): number | "100%" => {
 		const maxWidths = {
 			sm: 640,
@@ -38,29 +122,71 @@ export const ResponsiveLayout: React.FC<ResponsiveLayoutProps> = ({
 		};
 		return maxWidths[maxWidth];
 	};
-	const contentPadding = padding
-		? responsive({
-				xs: designTokens.spacing.md,
-				sm: designTokens.spacing.lg,
-				lg: designTokens.spacing.xl,
-			})
-		: 0;
+
+	const getContentPadding = () => {
+		if (!padding) return 0;
+
+		switch (layoutType) {
+			case "mobile":
+				return breakpoint.name === "xs"
+					? designTokens.spacing.sm
+					: designTokens.spacing.md;
+			case "tablet":
+				return designTokens.spacing.lg;
+			case "desktop":
+				return breakpoint.name === "2xl" || breakpoint.name === "xl"
+					? designTokens.spacing.xl
+					: designTokens.spacing.lg;
+		}
+	};
+
+	const getSidebarWidth = () => {
+		switch (breakpoint.name) {
+			case "lg":
+				return 240;
+			case "xl":
+				return 280;
+			case "2xl":
+				return 320;
+			default:
+				return 280;
+		}
+	};
+
 	const Container = scrollable ? ScrollView : View;
-	if (isDesktop && sidebarContent) {
+
+	// Desktop with sidebar layout
+	if (layoutType === "desktop" && sidebarContent) {
 		return (
-			<View style={styles.desktopContainer}>
+			<View style={getContainerStyle()}>
 				{/* Sidebar */}
-				<View style={styles.sidebar}>{sidebarContent}</View>
+				<View
+					style={{
+						width: getSidebarWidth(),
+						backgroundColor: designTokens.colors.neutral[100],
+						borderRightWidth: 1,
+						borderRightColor: designTokens.colors.neutral[300],
+					}}
+				>
+					{sidebarContent}
+				</View>
 
 				{/* Main content area */}
-				<View style={styles.mainContent}>
-					{headerContent && <View style={styles.header}>{headerContent}</View>}
+				<View style={{ flex: 1 }}>
+					{headerContent && (
+						<View style={getHeaderStyle()}>{headerContent}</View>
+					)}
 
 					<Container
-						style={[styles.contentContainer, { padding: contentPadding }]}
+						style={[{ flex: 1 }, { padding: getContentPadding() }]}
 						contentContainerStyle={scrollable ? { flexGrow: 1 } : undefined}
 					>
-						<View style={[styles.content, { maxWidth: getContentWidth() }]}>
+						<View
+							style={[
+								{ flex: 1, alignSelf: "center", width: "100%" },
+								{ maxWidth: getContentWidth() },
+							]}
+						>
 							{children}
 						</View>
 					</Container>
@@ -68,62 +194,32 @@ export const ResponsiveLayout: React.FC<ResponsiveLayoutProps> = ({
 			</View>
 		);
 	}
+
+	// Mobile and Tablet layouts
+	const shouldAddTopPadding = layoutType === "mobile" && !headerContent;
+
 	return (
-		<View style={styles.container}>
-			{headerContent && <View style={styles.header}>{headerContent}</View>}
+		<View
+			style={[
+				getContainerStyle(),
+				shouldAddTopPadding && { paddingTop: insets.top },
+			]}
+		>
+			{headerContent && <View style={getHeaderStyle()}>{headerContent}</View>}
 
 			<Container
-				style={[styles.contentContainer, { padding: contentPadding }]}
+				style={[{ flex: 1 }, { padding: getContentPadding() }]}
 				contentContainerStyle={scrollable ? { flexGrow: 1 } : undefined}
 			>
-				<View style={[styles.content, { maxWidth: getContentWidth() }]}>
+				<View
+					style={[
+						{ flex: 1, alignSelf: "center", width: "100%" },
+						{ maxWidth: getContentWidth() },
+					]}
+				>
 					{children}
 				</View>
 			</Container>
 		</View>
 	);
 };
-const styles = StyleSheet.create({
-	container: {
-		flex: 1,
-		backgroundColor: designTokens.colors.neutral[50],
-	},
-	desktopContainer: {
-		flex: 1,
-		flexDirection: "row",
-		backgroundColor: designTokens.colors.neutral[50],
-	},
-	sidebar: {
-		width: 280,
-		backgroundColor: designTokens.colors.neutral[100],
-		borderRightWidth: 1,
-		borderRightColor: designTokens.colors.neutral[300],
-	},
-	mainContent: {
-		flex: 1,
-	},
-	header: {
-		backgroundColor: designTokens.colors.neutral[100],
-		borderBottomWidth: 1,
-		borderBottomColor: designTokens.colors.neutral[300],
-		paddingVertical: designTokens.spacing.md,
-		paddingHorizontal: designTokens.spacing.lg,
-	},
-	contentContainer: {
-		flex: 1,
-	},
-	content: {
-		flex: 1,
-		alignSelf: "center",
-		width: "100%",
-	},
-	desktopSidebarLayout: {
-		flexDirection: "row",
-	},
-	tabletLayout: {
-		flexDirection: "column",
-	},
-	mobileLayout: {
-		flexDirection: "column",
-	},
-});

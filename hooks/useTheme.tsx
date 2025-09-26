@@ -1,17 +1,18 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
-import { useColorScheme } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { useColorScheme } from "react-native";
 import { colors } from "../design-tokens/colors";
+import { breakpoints } from "../design-tokens/platform";
 import { spacing } from "../design-tokens/spacing";
 import { typography } from "../design-tokens/typography";
-import { breakpoints } from "../design-tokens/platform";
 interface Theme {
 	colors: typeof colors & {
-		background: string;
-		surface: string;
-		text: {
-			primary: string;
-			secondary: string;
+		// Extend the existing background and text structures
+		background: typeof colors.background & {
+			surface: string; // For cards/sections
+			elevated: string; // For elevated surfaces
+		};
+		text: typeof colors.text & {
 			disabled: string;
 		};
 	};
@@ -59,15 +60,32 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
 	const theme: Theme = {
 		colors: {
 			...colors,
-			// Override colors based on theme mode
-			background:
-				themeMode === "dark" ? colors.neutral[900] : colors.neutral[50],
-			surface: themeMode === "dark" ? colors.neutral[800] : colors.neutral[100],
-			text: {
+
+			background: {
+				...colors.background,
+
 				primary:
-					themeMode === "dark" ? colors.neutral[50] : colors.neutral[900],
+					themeMode === "dark"
+						? colors.background.primary
+						: colors.background.secondary,
 				secondary:
-					themeMode === "dark" ? colors.neutral[300] : colors.neutral[600],
+					themeMode === "dark"
+						? colors.neutral[900]
+						: colors.background.primary,
+				surface: themeMode === "dark" ? colors.secondary[600] : "#ffffff",
+				elevated:
+					themeMode === "dark" ? colors.neutral[700] : colors.background.light,
+			},
+
+			text: {
+				...colors.text,
+
+				primary:
+					themeMode === "dark"
+						? colors.text.primary
+						: colors.background.primary,
+				secondary:
+					themeMode === "dark" ? colors.neutral[200] : colors.text.secondary,
 				disabled:
 					themeMode === "dark" ? colors.neutral[600] : colors.neutral[400],
 			},
